@@ -48,18 +48,18 @@ namespace BrickChill
                 Application.targetFrameRate = 45;
                 QualitySettings.antiAliasing = 0;
                 QualitySettings.shadowDistance = 0f;
+                RenderSettings.fog = false;
                 if (_deskDirectionalLight != null)
                     _deskDirectionalLight.shadows = LightShadows.None;
-                if (_roomBuilder != null)
-                    _roomBuilder.SetRainVisualActive(false);
+                _roomBuilder?.SetEcoMode(true);
             }
             else
             {
                 ApplyDefaultPerformanceSettings();
+                RenderSettings.fog = true;
                 if (_deskDirectionalLight != null)
                     _deskDirectionalLight.shadows = LightShadows.Soft;
-                if (_roomBuilder != null && LoFiAudioEngine.Instance != null)
-                    _roomBuilder.SetRainVisualActive(LoFiAudioEngine.Instance.IsRainEnabled);
+                _roomBuilder?.SetEcoMode(false);
             }
         }
 
@@ -74,10 +74,10 @@ namespace BrickChill
                 camGo.AddComponent<AudioListener>();
             }
             mainCam.clearFlags = CameraClearFlags.SolidColor;
-            mainCam.backgroundColor = new Color(0.11f, 0.10f, 0.16f);
-            mainCam.farClipPlane = 95f;
+            mainCam.backgroundColor = new Color(0.18f, 0.12f, 0.09f);
+            mainCam.farClipPlane = 85f;
 
-            // Warm desk lamp directional light
+            // Warm golden-hour sunlight & cottage glow
             Light existingDir = FindAnyObjectByType<Light>();
             if (existingDir == null || existingDir.type != LightType.Directional)
             {
@@ -85,14 +85,19 @@ namespace BrickChill
                 existingDir = lightGo.AddComponent<Light>();
                 existingDir.type = LightType.Directional;
             }
-            existingDir.color = new Color(1.0f, 0.93f, 0.84f);
-            existingDir.intensity = 1.2f;
+            existingDir.color = new Color(1.0f, 0.88f, 0.72f);
+            existingDir.intensity = 1.25f;
             existingDir.shadows = LightShadows.Soft;
-            existingDir.shadowStrength = 0.65f;
-            existingDir.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+            existingDir.shadowStrength = 0.62f;
+            existingDir.transform.rotation = Quaternion.Euler(42f, -28f, 0f);
             _deskDirectionalLight = existingDir;
 
-            RenderSettings.ambientLight = new Color(0.30f, 0.28f, 0.30f);
+            RenderSettings.ambientLight = new Color(0.38f, 0.29f, 0.22f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.24f, 0.16f, 0.11f);
+            RenderSettings.fogStartDistance = 24f;
+            RenderSettings.fogEndDistance = 64f;
 
             // Wooden Workbench
             _deskRoot = new GameObject("WoodenDesk").transform;

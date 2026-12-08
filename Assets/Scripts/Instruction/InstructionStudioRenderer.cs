@@ -188,7 +188,9 @@ namespace BrickChill
         private void RenderWithStudioLights(Camera cam)
         {
             bool deskWasEnabled = _deskDirectionalLight != null && _deskDirectionalLight.enabled;
+            bool fogWasEnabled = RenderSettings.fog;
             if (deskWasEnabled) _deskDirectionalLight.enabled = false;
+            RenderSettings.fog = false;
 
             _studioDirLight.enabled = true;
             _studioFillLight.enabled = true;
@@ -196,6 +198,7 @@ namespace BrickChill
             _studioDirLight.enabled = false;
             _studioFillLight.enabled = false;
 
+            RenderSettings.fog = fogWasEnabled;
             if (deskWasEnabled) _deskDirectionalLight.enabled = true;
         }
 

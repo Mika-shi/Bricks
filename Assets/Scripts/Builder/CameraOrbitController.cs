@@ -6,13 +6,13 @@ namespace BrickChill
     {
         private Vector3 _targetFocus;
         private Vector3 _defaultFocus;
-        private float _yaw = 28f;
-        private float _pitch = 38f;
-        private float _distance = 16.5f;
+        private float _yaw = 18f;
+        private float _pitch = 29f;
+        private float _distance = 15.2f;
 
-        private const float DefaultYaw = 28f;
-        private const float DefaultPitch = 38f;
-        private const float DefaultDistance = 16.5f;
+        private const float DefaultYaw = 18f;
+        private const float DefaultPitch = 29f;
+        private const float DefaultDistance = 15.2f;
 
         public void Initialize(Vector3 focusPoint)
         {
@@ -64,7 +64,7 @@ namespace BrickChill
                 float scroll = InputHelper.ScrollDeltaY;
                 if (Mathf.Abs(scroll) > 0.01f)
                 {
-                    _distance = Mathf.Clamp(_distance - scroll * 1.4f, 6.5f, 17.5f);
+                    _distance = Mathf.Clamp(_distance - scroll * 1.4f, 6.5f, 16.5f);
                 }
             }
 
