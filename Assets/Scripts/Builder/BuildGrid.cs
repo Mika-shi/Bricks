@@ -225,81 +225,88 @@ namespace BrickChill
             if (set == null || _placedBricks.Count != set.TotalBrickCount)
                 return false;
 
-            var targetSignature = BuildCanonicalSignature(set.GetAllStepsFlattened());
-            if (targetSignature.Count != _placedBricks.Count)
+            var targetVoxels = BuildVoxelSignature(set.GetAllStepsFlattened(), 0);
+            if (targetVoxels.Count == 0)
                 return false;
 
             // Try all 4 global 90-degree rotations around Y so player can build facing any direction
             for (int globalRot = 0; globalRot < 4; globalRot++)
             {
-                var placedTransformed = new List<PlacedSignatureEntry>(_placedBricks.Count);
+                var placedList = new List<SetPlacement>(_placedBricks.Count);
                 foreach (var p in _placedBricks)
-                {
-                    placedTransformed.Add(CreateRotatedSignatureEntry(
-                        p.Spec, p.GridPos, p.RotationSteps, globalRot));
-                }
+                    placedList.Add(new SetPlacement(p.Spec, p.GridPos, p.RotationSteps));
 
-                if (MatchesWithTranslation(placedTransformed, targetSignature))
+                var placedVoxels = BuildVoxelSignature(placedList, globalRot);
+                if (placedVoxels.Count != targetVoxels.Count)
+                    continue;
+
+                if (MatchesVoxelMapsWithTranslation(placedVoxels, targetVoxels))
                     return true;
             }
 
             return false;
         }
 
-        private struct PlacedSignatureEntry
+        private struct VoxelSignature
         {
-            public BrickShape shape;
             public BrickColor color;
-            public int heightPlates;
-            public Vector3Int minCell;
-            public int rotX;
-            public int rotZ;
-            public int effectiveDir; // only meaningful for asymmetric shapes (Slope, EyeBrick)
-        }
+            public int shapeTag;     // 0=solid, 1=round, 2=slope, 3=eye
+            public int dir;          // meaningful for slope & eye
+            public bool topStud;     // true if this top-most plate has a stud
 
-        private static int EffectiveDirection(BrickSpec spec, int rotSteps)
-        {
-            rotSteps = ((rotSteps % 4) + 4) % 4;
-            if (spec.shape == BrickShape.Slope || spec.shape == BrickShape.EyeBrick)
-                return rotSteps;
-            if (spec.sizeX == spec.sizeZ)
-                return 0;
-            return rotSteps % 2;
-        }
-
-        private static PlacedSignatureEntry CreateRotatedSignatureEntry(
-            BrickSpec spec, Vector3Int gridPos, int brickRot, int globalRot)
-        {
-            // Rotate all occupied cells around (0,0) in grid space by globalRot * 90 deg
-            int minX = int.MaxValue, minZ = int.MaxValue;
-            int maxX = int.MinValue, maxZ = int.MinValue;
-
-            for (int ix = 0; ix < spec.sizeX; ix++)
+            public bool Equals(VoxelSignature other)
             {
-                for (int iz = 0; iz < spec.sizeZ; iz++)
-                {
-                    BrickConstants.RotateCell(ix, iz, spec.sizeX, spec.sizeZ, brickRot, out int rx, out int rz);
-                    int gx = gridPos.x + rx;
-                    int gz = gridPos.z + rz;
-                    RotateGridPoint(gx, gz, globalRot, out int rgx, out int rgz);
+                return color == other.color &&
+                       shapeTag == other.shapeTag &&
+                       dir == other.dir &&
+                       topStud == other.topStud;
+            }
+        }
 
-                    if (rgx < minX) minX = rgx;
-                    if (rgz < minZ) minZ = rgz;
-                    if (rgx > maxX) maxX = rgx;
-                    if (rgz > maxZ) maxZ = rgz;
+        private static Dictionary<Vector3Int, VoxelSignature> BuildVoxelSignature(
+            List<SetPlacement> placements, int globalRot)
+        {
+            var map = new Dictionary<Vector3Int, VoxelSignature>();
+            foreach (var pl in placements)
+            {
+                BrickSpec spec = pl.spec;
+                int shapeTag = spec.shape switch
+                {
+                    BrickShape.RoundPlate => 1,
+                    BrickShape.Slope => 2,
+                    BrickShape.EyeBrick => 3,
+                    _ => 0
+                };
+                int dir = (shapeTag == 2 || shapeTag == 3)
+                    ? (((pl.rotationSteps + globalRot) % 4) + 4) % 4
+                    : 0;
+
+                for (int ix = 0; ix < spec.sizeX; ix++)
+                {
+                    for (int iz = 0; iz < spec.sizeZ; iz++)
+                    {
+                        BrickConstants.RotateCell(ix, iz, spec.sizeX, spec.sizeZ, pl.rotationSteps, out int rx, out int rz);
+                        int gx = pl.gridPos.x + rx;
+                        int gz = pl.gridPos.z + rz;
+                        RotateGridPoint(gx, gz, globalRot, out int rgx, out int rgz);
+
+                        bool hasTopStud = BrickConstants.HasTopStudAtLocalCell(spec, ix, iz);
+                        for (int py = 0; py < spec.heightPlates; py++)
+                        {
+                            bool isTopPlate = py == spec.heightPlates - 1;
+                            var cell = new Vector3Int(rgx, pl.gridPos.y + py, rgz);
+                            map[cell] = new VoxelSignature
+                            {
+                                color = spec.color,
+                                shapeTag = shapeTag,
+                                dir = dir,
+                                topStud = isTopPlate && hasTopStud
+                            };
+                        }
+                    }
                 }
             }
-
-            return new PlacedSignatureEntry
-            {
-                shape = spec.shape,
-                color = spec.color,
-                heightPlates = spec.heightPlates,
-                minCell = new Vector3Int(minX, gridPos.y, minZ),
-                rotX = maxX - minX + 1,
-                rotZ = maxZ - minZ + 1,
-                effectiveDir = EffectiveDirection(spec, brickRot + globalRot)
-            };
+            return map;
         }
 
         private static void RotateGridPoint(int x, int z, int rotSteps, out int rx, out int rz)
@@ -314,53 +321,33 @@ namespace BrickChill
             }
         }
 
-        private static List<PlacedSignatureEntry> BuildCanonicalSignature(List<SetPlacement> placements)
+        private static bool MatchesVoxelMapsWithTranslation(
+            Dictionary<Vector3Int, VoxelSignature> placed,
+            Dictionary<Vector3Int, VoxelSignature> target)
         {
-            var list = new List<PlacedSignatureEntry>(placements.Count);
-            foreach (var pl in placements)
-            {
-                list.Add(CreateRotatedSignatureEntry(pl.spec, pl.gridPos, pl.rotationSteps, 0));
-            }
-            return list;
-        }
-
-        private static bool MatchesWithTranslation(
-            List<PlacedSignatureEntry> placed, List<PlacedSignatureEntry> target)
-        {
-            Vector3Int minP = FindMinCorner(placed);
-            Vector3Int minT = FindMinCorner(target);
+            Vector3Int minP = FindMinVoxel(placed);
+            Vector3Int minT = FindMinVoxel(target);
             Vector3Int offset = minT - minP;
 
-            var targetSet = new HashSet<string>();
-            foreach (var t in target)
+            foreach (var kv in placed)
             {
-                targetSet.Add(FormatEntryKey(t, Vector3Int.zero));
-            }
-
-            foreach (var p in placed)
-            {
-                if (!targetSet.Contains(FormatEntryKey(p, offset)))
+                Vector3Int shifted = kv.Key + offset;
+                if (!target.TryGetValue(shifted, out VoxelSignature targetVal) || !kv.Value.Equals(targetVal))
                     return false;
             }
             return true;
         }
 
-        private static Vector3Int FindMinCorner(List<PlacedSignatureEntry> list)
+        private static Vector3Int FindMinVoxel(Dictionary<Vector3Int, VoxelSignature> map)
         {
             int mx = int.MaxValue, my = int.MaxValue, mz = int.MaxValue;
-            foreach (var item in list)
+            foreach (var k in map.Keys)
             {
-                if (item.minCell.x < mx) mx = item.minCell.x;
-                if (item.minCell.y < my) my = item.minCell.y;
-                if (item.minCell.z < mz) mz = item.minCell.z;
+                if (k.x < mx) mx = k.x;
+                if (k.y < my) my = k.y;
+                if (k.z < mz) mz = k.z;
             }
             return new Vector3Int(mx, my, mz);
-        }
-
-        private static string FormatEntryKey(PlacedSignatureEntry e, Vector3Int offset)
-        {
-            var c = e.minCell + offset;
-            return $"{(int)e.shape}:{(int)e.color}:{e.heightPlates}:{c.x},{c.y},{c.z}:{e.rotX}x{e.rotZ}:{e.effectiveDir}";
         }
     }
 }

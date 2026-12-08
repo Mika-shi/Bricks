@@ -28,6 +28,7 @@ namespace BrickChill
         private Transform _partsListRoot;
         private GameObject _bagPromptPanel;
         private GameObject _completedBanner;
+        private GameObject _mismatchBanner;
         private Text _musicStatusText;
         private Text _rainButtonText;
         private Text _ecoButtonText;
@@ -83,7 +84,7 @@ namespace BrickChill
                 _bagPromptPanel.SetActive(!opened);
         }
 
-        public void SetCompletedState(bool completed)
+        public void SetCompletedState(bool completed, bool allPlacedMismatch = false)
         {
             if (completed && _currentSet != null)
             {
@@ -92,6 +93,8 @@ namespace BrickChill
             }
             if (_completedBanner != null)
                 _completedBanner.SetActive(completed);
+            if (_mismatchBanner != null)
+                _mismatchBanner.SetActive(!completed && allPlacedMismatch);
         }
 
         private void Update()
@@ -129,14 +132,16 @@ namespace BrickChill
                     Destroy(_partsListRoot.GetChild(i).gameObject);
 
                 var counts = _currentSet.GetPartCountsForStep(_currentStepIndex);
+                int badgeCount = Mathf.Max(1, counts.Count);
+                float badgeW = Mathf.Clamp((372f - (badgeCount - 1) * 6f) / badgeCount, 54f, 82f);
                 foreach (var kv in counts)
                 {
-                    CreatePartBadge(kv.Key, kv.Value);
+                    CreatePartBadge(kv.Key, kv.Value, badgeW);
                 }
             }
         }
 
-        private void CreatePartBadge(BrickSpec spec, int count)
+        private void CreatePartBadge(BrickSpec spec, int count, float badgeWidth)
         {
             var badge = new GameObject("PartBadge");
             badge.transform.SetParent(_partsListRoot, false);
@@ -144,8 +149,9 @@ namespace BrickChill
             img.color = Color.white;
 
             var le = badge.AddComponent<LayoutElement>();
-            le.preferredWidth = 84;
-            le.preferredHeight = 82;
+            le.preferredWidth = badgeWidth;
+            le.minWidth = badgeWidth;
+            le.preferredHeight = 80;
 
             var iconGo = new GameObject("Icon");
             iconGo.transform.SetParent(badge.transform, false);
@@ -292,10 +298,11 @@ namespace BrickChill
             partsOutline.effectDistance = new Vector2(2, -2);
 
             var hlg = partsBox.gameObject.AddComponent<HorizontalLayoutGroup>();
-            hlg.padding = new RectOffset(8, 8, 6, 6);
-            hlg.spacing = 8;
-            hlg.childControlWidth = false;
+            hlg.padding = new RectOffset(6, 6, 6, 6);
+            hlg.spacing = 6;
+            hlg.childControlWidth = true;
             hlg.childControlHeight = false;
+            hlg.childForceExpandWidth = false;
             hlg.childAlignment = TextAnchor.MiddleLeft;
             _partsListRoot = partsBox;
 
@@ -385,6 +392,17 @@ namespace BrickChill
 
             _completedBanner = completePanel.gameObject;
             _completedBanner.SetActive(false);
+
+            var mismatchPanel = CreatePanel(parent, "MismatchBanner", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(-210f, -132f), new Vector2(390f, -76f), new Color(0.58f, 0.36f, 0.14f, 0.94f));
+            var mTxt = CreateText(mismatchPanel,
+                "Все детали на месте, но сборка чуть отличается от инструкции — проверь ракурс!",
+                15, TextAnchor.MiddleCenter, new Color(1f, 0.96f, 0.88f));
+            mTxt.fontStyle = FontStyle.Bold;
+            mTxt.rectTransform.offsetMin = new Vector2(12f, 4f);
+            mTxt.rectTransform.offsetMax = new Vector2(-12f, -4f);
+            _mismatchBanner = mismatchPanel.gameObject;
+            _mismatchBanner.SetActive(false);
         }
 
         private RectTransform CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,

@@ -191,7 +191,8 @@ namespace BrickChill
         {
             LegoSetDefinition set = _sets[_activeSetIndex];
             bool done = _buildGrid.MatchesSet(set);
-            _ui.SetCompletedState(done);
+            bool allPlaced = _buildGrid.PlacedBricks.Count == set.TotalBrickCount;
+            _ui.SetCompletedState(done, allPlaced && !done);
 
             if (done && !_completedNotified)
             {
